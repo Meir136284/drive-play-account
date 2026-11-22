@@ -1395,6 +1395,26 @@ async function signOutAll() {
     toast(T('signoutAllDone')); if (TAB === 'devices') drawTab();
   } catch (x) { toast(errMsg(x)); }
 }
+/* the shared features keep a little outside the account: the daily quiz table (under the profile name), star ratings
+   and shared lists. Deleting the account removes those too. (Watch-together rooms end with the page and expire after 12 hours.) */
+async function socWipe(uid, kvDocs) {
+  const own = new Set(), lists = new Set();
+  for (let i = -1; i < 400; i++) own.add('qz/' + new Date(Date.now() - i * 864e5).toISOString().slice(0, 10).replace(/-/g, '') + '/u/' + uid);
+  for (const doc of kvDocs || []) {
+    const d = (doc && doc.d) || {};
+    for (const k of Object.keys(d)) {
+      if (!/^dp_(notes|yt_lists)(@|$)/.test(k)) continue;
+      let v; try { v = JSON.parse(d[k]); } catch (e) { continue; }
+      if (k.startsWith('dp_notes') && v && typeof v === 'object') { for (const id of Object.keys(v)) if (v[id] && v[id].r) own.add('rt/' + rtKey(id) + '/u/' + uid); }
+      else if (Array.isArray(v)) { for (const l of v) if (l && SOC_ID.test(l.pub || '')) lists.add('pub/' + l.pub); }
+    }
+  }
+  /* the viewer's own entries: deletes in batches (a missing entry is not an error) */
+  const all = [...own];
+  for (let i = 0; i < all.length; i += 450) { try { await fsRaw(uid, 'POST', ':commit', { writes: all.slice(i, i + 450).map(p => ({ delete: DOCNAME(p) })) }); } catch (e) {} }
+  /* shared lists: one by one (only lists that still exist and belong to this account can be deleted) */
+  await Promise.all([...lists].map(p => fsDel(uid, p).catch(() => {})));
+}
 async function deleteAccount() {
   const uid = CUR.uid, a = D.accts[uid];
   const pwd = !a.pv || a.pv === 'password' || (a.pvs || []).includes('password');
@@ -1410,7 +1430,7 @@ async function deleteAccount() {
   if (!r) return;
   try {
     splash(T('loading'));
-    for (const sub of ['kv', 'stats', 'sessions']) { const docs = await fsList(uid, 'users/' + uid + '/' + sub); await Promise.all(docs.map(d => fsDel(uid, 'users/' + uid + '/' + sub + '/' + d.id))); }
+    for (const sub of ['kv', 'stats', 'sessions']) { const docs = await fsList(uid, 'users/' + uid + '/' + sub); if (sub === 'kv') await socWipe(uid, docs); await Promise.all(docs.map(d => fsDel(uid, 'users/' + uid + '/' + sub + '/' + d.id))); }
     await fsDel(uid, 'users/' + uid);
     await authCall('delete', { idToken: await idToken(uid, true) });
     for (const k of Object.keys(localStorage)) if (k.includes(uid)) LS.del(k);
