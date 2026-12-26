@@ -6,13 +6,23 @@
 'use strict';
 (() => {
 const CFG = { key: 'AIzaSyAJijGrpQ6rIjhtjkHmMrUKxVfoh6o7v2w', project: 'bustling-walker-439912-m7' };
-const SITE = 'https://sites.google.com/view/drive-play-tv/';
+const SITE = 'https://www.driveplay.tv/';
 const PRIVACY_URL = SITE + '%D7%AA%D7%A0%D7%90%D7%99-%D7%A9%D7%99%D7%9E%D7%95%D7%A9-%D7%95%D7%9E%D7%93%D7%99%D7%A0%D7%99%D7%95%D7%AA-%D7%A4%D7%A8%D7%98%D7%99%D7%95%D7%AA-drive-play';
 const PCOLS = ['#2F7BFF', '#EE2B23', '#3DDC6B', '#FFB020', '#14B8A6', '#22B5FF', '#FF5C8A', '#8BC34A'];
 const MAX_PROFILES = 6, MAX_ACCTS = 5;
 const PROD_ORIGIN = /^https:\/\/[0-9a-z-]+-atari-embeds\.googleusercontent\.com$/;
 const DEV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+/* The site in the address bar. Google Sites gives every embed a new random *-atari-embeds address, and anyone can
+   make a Google Site, so the parent alone cannot tell Drive Play from someone else's page on sites.google.com
+   (which would share this frame's saved sign-in there). Browsers that name the top page (Chrome, Edge, Safari)
+   let the frame open only under Drive Play's own addresses; on the old sites.google.com address it points to the
+   new one. '' means the browser does not say (Firefox) or the top page is hidden, which a page inside it cannot do:
+   allowed as before. */
+const TOP_OK = /^https:\/\/((www\.)?driveplay\.tv|meir136284\.github\.io)$/;
+const NEW_HOME = 'https://www.driveplay.tv/';
+const TOP = (() => { try { const a = location.ancestorOrigins; return a && a.length ? String(a[a.length - 1]) : ''; } catch (e) { return ''; } })();
+const TOP_BLOCK = !DEV && /^https?:\/\/[^/]+$/.test(TOP) && !TOP_OK.test(TOP) ? (TOP === 'https://sites.google.com' ? 'old' : 'other') : '';
 const KEY_OK = /^(dp_|cineai_)[A-Za-z0-9_@.-]{1,60}$|^theme$/;
 const MAX_VAL = 300000;
 /* Everyone signs in: no guest mode. Set to false to bring back "continue without an account". */
@@ -132,6 +142,8 @@ const STR = {
     saved: 'נשמר', close: 'סגירה', back: 'חזרה', mins: '{n} דק\'', hours: '{h} שע\' {m} דק\'', hoursOnly: '{h} שע\'', zero: '0 דק\'',
     days: ['א\'', 'ב\'', 'ג\'', 'ד\'', 'ה\'', 'ו\'', 'ש\''], remote: 'החשבון נותק מהמכשיר הזה מרחוק. התחברו שוב.',
     offline: 'אין חיבור לשרת – משתמשים בנתונים השמורים במכשיר.', kidsLocked: 'בפרופיל ילדים אפשר רק להחליף פרופיל.',
+    movedT: 'Drive Play עבר לכתובת חדשה', movedS: 'מעכשיו נכנסים לחשבון רק בכתובת www.driveplay.tv. זה אותו אתר, באותו חשבון ועם כל מה ששמרתם.', movedGo: 'מעבר ל-www.driveplay.tv',
+    otherSite: 'הכניסה לחשבון Drive Play פועלת רק באתר של Drive Play.',
     topOnly: 'מערכת החשבונות של Drive Play פועלת מתוך האתר.', toSite: 'מעבר לאתר', unknownDev: 'מכשיר לא מזוהה',
     stayHint: 'אפשר לסגור עם Esc', prof: 'פרופיל', you: 'אתם', pinSet: 'הקוד נשמר', welcomeNew: 'החשבון נוצר. ברוכים הבאים, {n}',
     verifyNote: 'שלחנו מייל לאימות הכתובת. אפשר להמשיך לגלוש כבר עכשיו.',
@@ -214,6 +226,8 @@ const STR = {
     saved: 'Saved', close: 'Close', back: 'Back', mins: '{n} min', hours: '{h} h {m} min', hoursOnly: '{h} h', zero: '0 min',
     days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], remote: 'This device was signed out remotely. Please sign in again.',
     offline: 'Server not reachable – using the data saved on this device.', kidsLocked: 'Kids profiles can only switch profiles.',
+    movedT: 'Drive Play has a new address', movedS: 'From now on you sign in only at www.driveplay.tv. It is the same site, the same account and everything you saved.', movedGo: 'Go to www.driveplay.tv',
+    otherSite: 'Signing in to Drive Play works only on the Drive Play site.',
     topOnly: 'The Drive Play account system runs inside the site.', toSite: 'Go to the site', unknownDev: 'Unknown device',
     stayHint: 'Press Esc to close', prof: 'Profile', you: 'You', pinSet: 'Code saved', welcomeNew: 'Account created. Welcome, {n}',
     verifyNote: 'We sent you an email to verify the address. You can keep browsing right away.',
@@ -1780,6 +1794,15 @@ function tvSignIn() {
 /* local test hook (only on localhost) */
 if (DEV) window.__dpa = { get CUR() { return CUR; }, saveUser, rid, fsList, fsDel, authCall, idToken, ppOpen(v) { PP_OK = v; } };
 
+/* the frame is open under another address (see TOP_BLOCK) */
+function moved() {
+  VIEW.name = 'moved'; VIEW.redraw = moved;
+  const old = TOP_BLOCK === 'old';
+  stage(`<img class="logo sm" src="logo.webp" alt="Drive Play" width="96" height="96">
+    ${old ? `<h1>${esc(T('movedT'))}</h1><p class="sub">${esc(T('movedS'))}</p>` : `<p class="sub">${esc(T('otherSite'))}</p>`}
+    <a class="btn pri" href="${NEW_HOME}" target="_top" rel="noopener">${esc(old ? T('movedGo') : T('toSite'))}</a>`, { fx: false });
+}
+
 /* ---------- messages from the page ---------- */
 let started = false;
 addEventListener('message', e => {
@@ -1789,6 +1812,8 @@ addEventListener('message', e => {
   if (!ok) return;
   const m = e.data; if (!m || m.dp !== 1 || typeof m.t !== 'string') return;
   if (!PARENT) PARENT = e.origin; else if (PARENT !== e.origin) return;
+  /* not under Drive Play's own address: no sign-in and no saved data, only the way to the right address */
+  if (TOP_BLOCK) { if (m.t === 'init' && !started) { started = true; setLang(m.lang || navigator.language || 'he'); moved(); } return; }
   switch (m.t) {
     case 'init':
       if (started) return; started = true;
