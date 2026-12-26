@@ -1800,7 +1800,7 @@ function moved() {
   const old = TOP_BLOCK === 'old';
   stage(`<img class="logo sm" src="logo.webp" alt="Drive Play" width="96" height="96">
     ${old ? `<h1>${esc(T('movedT'))}</h1><p class="sub">${esc(T('movedS'))}</p>` : `<p class="sub">${esc(T('otherSite'))}</p>`}
-    <a class="btn pri" href="${NEW_HOME}" target="_top" rel="noopener">${esc(old ? T('movedGo') : T('toSite'))}</a>`, { fx: false });
+    <a class="btn pri" href="${NEW_HOME}" target="_blank" rel="noopener">${esc(old ? T('movedGo') : T('toSite'))}</a>`, { fx: false });
 }
 
 /* ---------- messages from the page ---------- */
